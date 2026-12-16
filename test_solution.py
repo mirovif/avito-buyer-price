@@ -7,7 +7,9 @@ from solution import clean_train, evaluate, read_chats, write_answer
 
 
 def dialogue(*lines, vertical="Goods", target="NONE"):
-    return Chat("007", vertical, tuple(Message(i % 2 == 1, line) for i, line in enumerate(lines)), target)
+    return Chat(
+        "007", vertical, tuple(Message(i % 2 == 1, line) for i, line in enumerate(lines)), target
+    )
 
 
 class ExtractionTest(unittest.TestCase):
@@ -40,6 +42,19 @@ class ExtractionTest(unittest.TestCase):
             offers = candidates(dialogue(phrase))
             self.assertEqual([x.text for x in offers], ["12 тысяч"])
             self.assertTrue(offers[0].upper)
+
+    def test_short_followup(self):
+        for first, last, expected in [
+            ("3,4 млн", "3,5", "3,5"),
+            ("220 т", "240", "240"),
+            ("700.000", "750", "750"),
+            ("3,4 млн", "3,5 тысячи", "3,4 млн"),
+            ("3,4 млн", "350 рублей", "3,4 млн"),
+            ("11 тысяч", "25", "11 тысяч"),
+            ("12,5к", "12000", "12,5к"),
+        ]:
+            items = candidates(dialogue(f"Дам {first}", "Мало", f"Тогда за {last}"))
+            self.assertEqual(choose(items, [0.8, 0.7], 0.5), expected)
 
     def test_maximum_above_threshold(self):
         chat = dialogue("Могу за 12,5к", "Хочу 15 тысяч", "Тогда за 12 000", "Нет", "Доставка 20 000")

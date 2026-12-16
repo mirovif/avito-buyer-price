@@ -18,9 +18,12 @@ def source(path, name):
         with (path / name).open(encoding="utf-8-sig", newline="") as stream:
             yield stream
     else:
-        with ZipFile(path) as archive, archive.open(name) as raw:
-            with TextIOWrapper(raw, encoding="utf-8-sig", newline="") as stream:
-                yield stream
+        with (
+            ZipFile(path) as archive,
+            archive.open(name) as raw,
+            TextIOWrapper(raw, encoding="utf-8-sig", newline="") as stream,
+        ):
+            yield stream
 
 
 def read_chats(path: Path, split: str) -> list[Chat]:
@@ -73,8 +76,10 @@ def write_answer(path: Path, chats, predictions):
         raise ValueError("Пустой или повторный chat_id")
     rows = [("chat_id", "target_price")]
     for chat, text in zip(chats, predictions, strict=True):
-        if not text or text != text.strip() or (
-            text != "NONE" and not any(text in m.text for m in chat.messages if not m.seller)
+        if (
+            not text
+            or text != text.strip()
+            or (text != "NONE" and not any(text in m.text for m in chat.messages if not m.seller))
         ):
             raise ValueError(f"Недопустимый ответ для {chat.chat_id}")
         rows.append((chat.chat_id, text))
