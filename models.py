@@ -2,7 +2,7 @@
 
 from hashlib import blake2b
 
-from prices import HIDDEN, choose, excluded, rule_score, upper_price
+from prices import HIDDEN, choose, excluded, rule_score
 
 CATEGORIES = {
     "Goods": "товары",
@@ -39,18 +39,21 @@ def context(c):
     return " [SEP] ".join(segments)
 
 
-def predict(groups, scores, threshold, strategy):
+def predict(groups, scores, threshold, strategy, *, filter_fees=True, infer_scale=True):
     answers = []
     offset = 0
     for group in groups:
         raw = scores[offset : offset + len(group)]
-        probs = [-1.0 if p >= threshold and excluded(c) else p for c, p in zip(group, raw, strict=True)]
+        probs = [
+            -1.0 if filter_fees and p >= threshold and excluded(c) else p
+            for c, p in zip(group, raw, strict=True)
+        ]
         offset += len(group)
         if strategy == "amount":
-            answer = choose(group, probs, threshold)
+            answer = choose(group, probs, threshold, infer_scale=infer_scale)
         elif strategy == "score":
             best = max(zip(probs, range(len(group))), default=(-1, 0))
-            answer = upper_price(group[best[1]])[1] if best[0] >= threshold else "NONE"
+            answer = group[best[1]].text if best[0] >= threshold else "NONE"
         else:
             raise ValueError(strategy)
         answers.append(answer)

@@ -42,7 +42,7 @@ def traits(c):
     reply = clean(nxt[0].text).lower() if nxt and nxt[0].seller else ""
     prompt = clean(prev[0].text).lower() if prev and prev[0].seller else ""
     other = [amount(x) for x in DIGIT.findall(local)]
-    value = amount(c.text)
+    value = c.value
     return {
         "category": c.chat.vertical,
         "log_value": min(9, log10(1 + value)),
@@ -109,7 +109,7 @@ def negotiation(c):
     reply = next((clean(m.text).lower() for m in after if m.seller), "")
     left = clean(c.left).lower()[-60:]
     right = clean(c.right).lower()[:60]
-    value = amount(c.text)
+    value = c.value
     nearby = DIGIT.findall(prompt + " " + reply)
     return {
         "seller_asks": bool(ASK.search(prompt)),
@@ -175,27 +175,26 @@ def keywords(c):
     return " ".join(words)
 
 
-def score_boost(train, test):
+def score_boost(train, test, seeds=(42,)):
     a, b = matrices(train, test, lambda c: traits(c) | negotiation(c))
     counts = CountVectorizer(binary=True, min_df=15, dtype=np.float32)
     words_a, words_b = text_matrix(counts, map(keywords, train), map(keywords, test))
     x, y = hstack([a, words_a], format="csr"), hstack([b, words_b], format="csr")
     labels = np.array([c.text == c.chat.target for c in train], dtype=int)
-    model = lgb.train(
-        {
-            "objective": "binary",
-            "learning_rate": 0.055,
-            "num_leaves": 21,
-            "min_data_in_leaf": 14,
-            "lambda_l2": 2,
-            "feature_fraction": 0.8,
-            "num_threads": 6,
-            "deterministic": True,
-            "force_col_wise": True,
-            "seed": 42,
-            "verbosity": -1,
-        },
-        lgb.Dataset(x, label=labels),
-        num_boost_round=180,
-    )
-    return model.predict(y, num_threads=6)
+    params = {
+        "objective": "binary",
+        "learning_rate": 0.055,
+        "num_leaves": 21,
+        "min_data_in_leaf": 14,
+        "lambda_l2": 2,
+        "feature_fraction": 0.8,
+        "num_threads": 6,
+        "deterministic": True,
+        "force_col_wise": True,
+        "verbosity": -1,
+    }
+    predictions = []
+    for seed in seeds:
+        model = lgb.train({**params, "seed": seed}, lgb.Dataset(x, label=labels), num_boost_round=180)
+        predictions.append(model.predict(y, num_threads=6))
+    return np.mean(predictions, axis=0)

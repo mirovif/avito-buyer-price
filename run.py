@@ -2,6 +2,7 @@
 
 import argparse
 import re
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean
 from time import perf_counter
@@ -13,7 +14,14 @@ from prices import EXTRA, candidates, excluded
 from solution import clean_train, evaluate, read_chats, write_answer
 
 METHODS = ("rules", "linear", "boost", "bert")
-THRESHOLDS = {"boost": 0.30, "blend": 0.40}
+# Снимок настроек на dev. Для сравнения с predict отчёт проверяет совпадение.
+DECODERS = {"boost": (0.30, "amount"), "blend": (0.40, "amount")}
+
+
+def decoder(method):
+    if method not in DECODERS:
+        raise ValueError(f"Нет настроек для {method}")
+    return DECODERS[method]
 
 
 def blend(boost, bert):
@@ -70,7 +78,10 @@ def coverage(chats, groups):
             if chat.vertical == vertical and chat.target != "NONE"
         ]
         hits = sum(any(c.text == chat.target for c in group) for chat, group in positives)
-        print(f"{vertical:10} | точная цена среди кандидатов {hits}/{len(positives)}")
+        kept = sum(
+            any(c.text == chat.target and not excluded(c) for c in group) for chat, group in positives
+        )
+        print(f"{vertical:10} | точный фрагмент {hits}/{len(positives)} | после фильтра {kept}")
 
 
 def filter_losses(chats, groups):
@@ -86,6 +97,45 @@ def filter_losses(chats, groups):
     print(f"Потери на train | по сообщению {whole} | перед суммой {close} | точные обороты {narrow}")
 
 
+def transitions(chats, before, after):
+    """Число исправленных и испорченных ответов, включая NONE."""
+    fixed = broken = 0
+    for chat, old, new in zip(chats, before, after, strict=True):
+        fixed += old != chat.target and new == chat.target
+        broken += old == chat.target and new != chat.target
+    return fixed, broken
+
+
+def errors(chats, groups, answers):
+    """По одной причине на ошибочный чат, в порядке этапов обработки."""
+    counts = defaultdict(Counter)
+    for chat, group, text in zip(chats, groups, answers, strict=True):
+        if text == chat.target:
+            continue
+        matching = [c for c in group if c.text == chat.target]
+        if chat.target == "NONE":
+            kind = "extra"
+        elif not matching:
+            kind = "missing"
+        elif all(excluded(c) for c in matching):
+            kind = "filtered"
+        elif text == "NONE":
+            kind = "rejected"
+        else:
+            kind = "wrong"
+        counts[chat.vertical][kind] += 1
+    return counts
+
+
+def ablations(chats, groups, scores, settings, answers):
+    """Влияние каждого правила при неизменных оценках и пороге."""
+    for label, flags in [("фильтр", {"filter_fees": False}), ("масштаб", {"infer_scale": False})]:
+        before = predict(groups, scores, *settings, **flags)
+        score = macro(evaluate(chats, before))
+        fixed, broken = transitions(chats, before, answers)
+        print(f"Без правила ({label}) {score:.5f} | с ним исправлено {fixed}, испорчено {broken}")
+
+
 def report(name, dev, dev_groups, val, val_groups, scores, elapsed):
     n = sum(map(len, dev_groups))
     if name == "rules":
@@ -95,13 +145,23 @@ def report(name, dev, dev_groups, val, val_groups, scores, elapsed):
         for variant in ["amount", "score"]:
             choice = calibrate(dev, dev_groups, scores[:n], (variant,))
             answers = predict(dev_groups, scores[:n], *choice)
-            print(f"{name} | dev {variant} ≥ {choice[0]:.2f} | {macro(evaluate(dev, answers)):.5f}")
+            print(f"{name} | dev {variant} >= {choice[0]:.2f} | {macro(evaluate(dev, answers)):.5f}")
+    if name in DECODERS and (cutoff, strategy) != decoder(name):
+        print(
+            f"На dev выбран {(cutoff, strategy)}. Для воспроизведения predict используем {decoder(name)}"
+        )
+        cutoff, strategy = decoder(name)
     answers = predict(val_groups, scores[n:], cutoff, strategy)
     stats = evaluate(val, answers)
-    print(f"\n{name} | {elapsed:.1f} c | {strategy} ≥ {cutoff:.2f} | macro-F1 {macro(stats):.5f}")
+    print(f"\n{name} | {elapsed:.1f} c | {strategy} >= {cutoff:.2f} | macro-F1 {macro(stats):.5f}")
     for key in CATEGORIES:
         s = stats[key]
         print(f"{key:10} | {s.f1:.5f} | C {s.correct:3}  P {s.predicted:3}  T {s.total:3}")
+    if name in DECODERS:
+        ablations(val, val_groups, scores[n:], (cutoff, strategy), answers)
+        counts = errors(val, val_groups, answers)
+        for key in CATEGORIES:
+            print(f"{key:10} | ошибки {dict(counts[key])}")
     return answers
 
 
@@ -117,7 +177,8 @@ def compare(path, method):
     coverage(val, val_groups)
     y = flatten(dev_groups + val_groups)
     results, probabilities, times = {}, {}, {}
-    for name in METHODS if method == "all" else [method]:
+    methods = {"all": METHODS, "blend": ("boost", "bert")}.get(method, (method,))
+    for name in methods:
         start = perf_counter()
         scores = select(name)(x, y)
         elapsed = perf_counter() - start
@@ -125,26 +186,53 @@ def compare(path, method):
         results[name] = report(name, dev, dev_groups, val, val_groups, scores, elapsed)
         if "linear" in results and name not in ("rules", "linear"):
             low, high = paired_interval(val, results[name], results["linear"])
-            print(f"Δ к linear, 95% интервал [{low:+.4f}, {high:+.4f}]")
-    if method == "all":
+            print(f"Разница с linear, 95% интервал [{low:+.4f}, {high:+.4f}]")
+    if method in ("all", "blend"):
         scores = blend(probabilities["boost"], probabilities["bert"])
         answers = report(
             "blend", dev, dev_groups, val, val_groups, scores, times["boost"] + times["bert"]
         )
         low, high = paired_interval(val, answers, results["boost"])
-        print(f"Δ к boost, 95% интервал [{low:+.4f}, {high:+.4f}]")
+        print(f"Разница с boost, 95% интервал [{low:+.4f}, {high:+.4f}]")
+    if method == "all":
+        from tabular import score_boost
+
+        start = perf_counter()
+        averaged = score_boost(x, y, seeds=(42, 43, 44, 45, 46))
+        elapsed = perf_counter() - start
+        report("boost x5", dev, dev_groups, val, val_groups, averaged, elapsed)
+        report(
+            "blend x5",
+            dev,
+            dev_groups,
+            val,
+            val_groups,
+            blend(averaged, probabilities["bert"]),
+            elapsed + times["bert"],
+        )
 
 
 def submit(path, method, output):
+    inputs = [path / f"{split}.csv" for split in ("train", "val", "test")] if path.is_dir() else [path]
+    if any(
+        output.resolve() == source.resolve()
+        or (source.exists() and output.exists() and output.samefile(source))
+        for source in inputs
+    ):
+        raise ValueError("Файл ответа не должен заменять исходные данные")
     test = read_chats(path, "test")
-    train = clean_train(read_chats(path, "train") + read_chats(path, "val"), test)
-    x = flatten(map(candidates, train))
     groups = list(map(candidates, test))
     y = flatten(groups)
+    if not y:
+        write_answer(output, test, ["NONE"] * len(test))
+        print(f"{output} | {len(test)} строк | 0 цен")
+        return
+    train = clean_train(read_chats(path, "train") + read_chats(path, "val"), test)
+    x = flatten(map(candidates, train))
     scores = select("boost")(x, y)
     if method == "blend":
         scores = blend(scores, select("bert")(x, y))
-    answers = predict(groups, scores, THRESHOLDS[method], "amount")
+    answers = predict(groups, scores, *decoder(method))
     write_answer(output, test, answers)
     print(
         f"{output} | {len(train)} обучающих чатов | {len(answers)} строк | "
@@ -156,15 +244,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["evaluate", "predict"])
     parser.add_argument("data", type=Path, help="ZIP-архив или каталог с CSV")
-    parser.add_argument("--model", default="boost", choices=(*METHODS, "all", "blend"))
+    parser.add_argument("--model", default="blend", choices=(*METHODS, "all", "blend"))
     parser.add_argument("--output", type=Path, default=Path("answer.csv"))
     args = parser.parse_args()
     if args.command == "evaluate":
-        if args.model == "blend":
-            parser.error("Для оценки ансамбля укажите --model all")
         compare(args.data, args.model)
     else:
-        if args.model not in THRESHOLDS:
+        if args.model not in DECODERS:
             parser.error("Для predict доступны boost и blend")
         submit(args.data, args.model, args.output)
 

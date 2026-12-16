@@ -13,6 +13,14 @@ def dialogue(*lines, vertical="Goods", target="NONE"):
 
 
 class ExtractionTest(unittest.TestCase):
+    def test_boundaries_and_values(self):
+        items = candidates(dialogue("За 12 <NAME-#7> 500"))
+        self.assertEqual([x.text for x in items], ["12", "500"])
+        self.assertEqual([(x.start, x.end) for x in items], [(3, 5), (16, 19)])
+        self.assertEqual(amount("1,250 млн"), 1250000)
+        self.assertEqual(amount("1.250.000"), 1250000)
+        self.assertEqual(amount("2.500 рублей"), 2500)
+
     def test_composite_price(self):
         for price in ["1 млн 200", "миллион 200 тысяч", "1млн 200 тр", "1 200 000", "1,2 млн"]:
             items = candidates(dialogue(f"Есть {price} на руках"))
@@ -76,6 +84,16 @@ class ExtractionTest(unittest.TestCase):
 
 
 class FormatTest(unittest.TestCase):
+    def test_invalid_side_is_not_a_buyer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            (path / "test.csv").write_text(
+                'chat_id,vertical,payload\n007,Goods,"[{""side"":null,""text"":""За 100""}]"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "side"):
+                read_chats(path, "test")
+
     def test_no_leakage_or_conflicting_labels(self):
         first = dialogue("За 10", target="10")
         second = dialogue("За 20", target="20")

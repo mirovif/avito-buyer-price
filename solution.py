@@ -30,7 +30,15 @@ def read_chats(path: Path, split: str) -> list[Chat]:
     chats = []
     with source(path, f"{split}.csv") as stream:
         for row in csv.DictReader(stream):
-            messages = tuple(Message(m["side"], m["text"]) for m in json.loads(row["payload"]))
+            payload = json.loads(row["payload"])
+            if not isinstance(payload, list) or not all(
+                isinstance(m, dict)
+                and isinstance(m.get("side"), bool)
+                and isinstance(m.get("text"), str)
+                for m in payload
+            ):
+                raise ValueError(f"Ожидался список сообщений с полями side и text для {row['chat_id']}")
+            messages = tuple(Message(m["side"], m["text"]) for m in payload)
             target = row["target"] if split != "test" else "NONE"
             chats.append(Chat(row["chat_id"], row["vertical"], messages, target))
     return chats

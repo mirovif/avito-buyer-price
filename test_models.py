@@ -7,6 +7,84 @@ from test_solution import dialogue
 
 
 class ContextTest(unittest.TestCase):
+    def test_seed_average(self):
+        import numpy as np
+
+        from tabular import score_boost
+
+        rows = [dialogue(f"За {i} заберу", target=str(i)) for i in range(100, 160)]
+        rows += [dialogue(f"Нужно {i} шт") for i in range(100, 160)]
+        train = [candidates(r)[0] for r in rows]
+        test = [candidates(dialogue("По 190 куплю"))[0]]
+        first = score_boost(train, test, seeds=(42,))
+        second = score_boost(train, test, seeds=(43,))
+        np.testing.assert_allclose(score_boost(train, test, seeds=(42, 43)), (first + second) / 2)
+
+    def test_error_types_do_not_double_count(self):
+        from run import errors
+
+        rows = [
+            dialogue("100", target="100"),
+            dialogue("Нужно 10 штук"),
+            dialogue("Спрошу", target="100"),
+            dialogue("Доставка 200", target="200"),
+            dialogue("Предложу 99", target="99"),
+            dialogue("За 5 или 7?", target="7"),
+        ]
+        answers = ["100", "10", "NONE", "NONE", "NONE", "5"]
+        counts = errors(rows, list(map(candidates, rows)), answers)
+        self.assertEqual(
+            counts["Goods"], {"extra": 1, "missing": 1, "filtered": 1, "rejected": 1, "wrong": 1}
+        )
+
+    def test_compare_predictions_counts_both_directions(self):
+        from run import transitions
+
+        rows = [dialogue("100", target="100"), dialogue("Нет"), dialogue("25", target="25")]
+        self.assertEqual(transitions(rows, ["NONE", "NONE", "25"], ["100", "300", "25"]), (1, 1))
+
+    def test_calibration_tie_and_fixed_config(self):
+        from run import decoder
+
+        chats = [dialogue("За 35", target="35"), dialogue("8 штук")]
+        groups = [candidates(c) for c in chats]
+        self.assertEqual(calibrate(chats, groups, [0.95, 0.05]), (0.50, "amount"))
+        with self.assertRaises(ValueError):
+            decoder("unknown")
+
+    def test_same_price_in_training_and_prediction(self):
+        for phrase, target in [
+            ("Бюджет 230 000–200 000", "230 000"),
+            ("Бюджет 20–10 тыс", "20"),
+            ("От 3 млн до 3,5", "3,5"),
+            ("Бюджет 8–12 тысяч", "12 тысяч"),
+            ("Дам 1.500 млн или 2 млн", "2 млн"),
+            ("За авто 3,4 млн и за комплект 3,5", "3,4 млн"),
+            ("За 15к не возьму. Готов за 13к", "13к"),
+            ("За 12 тыс — 500 за доставку", "12 тыс"),
+            ("За 12 тыс — 500 скидка", "12 тыс"),
+            ("За 12 тыс — 500 доплата", "12 тыс"),
+            ("За 1,250 тыс или за 2 тыс", "2 тыс"),
+            ("Сделаете скидку до 1200?", "1200"),
+            ("За 7 тыс. Доставка 300–500 рублей", "7 тыс"),
+        ]:
+            with self.subTest(phrase=phrase):
+                group = candidates(dialogue(phrase, target=target))
+                self.assertIn(target, [c.text for c in group])
+                self.assertEqual(predict([group], [0.99] * len(group), 0.3, "amount"), [target])
+
+    def test_extra_ranges(self):
+        for phrase in (
+            "Доставка 500–700",
+            "Скидка от 500 до 700",
+            "До 300 руб. за доставку",
+            "500–700 за доставку",
+        ):
+            group = candidates(dialogue(phrase))
+            for strategy in ("amount", "score"):
+                with self.subTest(phrase=phrase):
+                    self.assertEqual(predict([group], [0.99] * len(group), 0.3, strategy), ["NONE"])
+
     def test_descending_range(self):
         for phrase, target in [
             ("Бюджет 230 000–200 000", "230 000"),

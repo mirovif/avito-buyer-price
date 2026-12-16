@@ -1,4 +1,4 @@
-"""Небольшой контекстный классификатор. Требует requirements-bert.txt."""
+"""Контекстный классификатор для CPU на основе RuBERT-tiny2."""
 
 import numpy as np
 import torch

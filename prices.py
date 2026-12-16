@@ -24,7 +24,13 @@ class Offer:
     index: int
     start: int
     end: int
-    upper: bool
+    value: float
+    # Диапазон хранит координаты всего выражения и отдельно выбранной границы.
+    interval: tuple[int, int] | None = None
+
+    @property
+    def upper(self):
+        return self.interval is not None
 
     @property
     def message(self):
@@ -36,11 +42,11 @@ class Offer:
 
     @property
     def left(self):
-        return self.message[: self.start]
+        return self.message[: self.interval[0] if self.interval else self.start]
 
     @property
     def right(self):
-        return self.message[self.end :]
+        return self.message[self.interval[1] if self.interval else self.end :]
 
 
 # Служебные номера и буквальные escape-последовательности не относятся к торгу.
@@ -122,26 +128,6 @@ PRICE = re.compile(
 RANGE = re.compile(r"\s*(?:[-–—]+|до)\s*", re.IGNORECASE)
 
 
-def candidates(chat: Chat) -> list[Offer]:
-    result = []
-    for i, msg in enumerate(chat.messages):
-        if msg.seller:
-            continue
-        masked = HIDDEN.sub(lambda m: " " * len(m[0]), msg.text)
-        matches = list(PRICE.finditer(masked))
-        upper = False
-        for pos, match in enumerate(matches):
-            # В «от 10 до 15 тыс» единица может быть только у правой границы.
-            if pos + 1 < len(matches) and RANGE.fullmatch(
-                msg.text[match.end() : matches[pos + 1].start()]
-            ):
-                upper = True
-                continue
-            result.append(Offer(chat, i, match.start(), match.end(), upper))
-            upper = False
-    return result
-
-
 def amount(text: str) -> float:
     """Числовая оценка только для сравнения. В CSV она не попадает."""
     text = re.sub(r"\s+", " ", text.lower())
@@ -153,8 +139,12 @@ def amount(text: str) -> float:
     match = re.match(NUMBER, text)
     if match:
         digits = match[0].replace(" ", "").replace(",", ".")
-        digits = re.sub(r"\.(?=\d{3}(?:\.|$))", "", digits)
-        value, suffix = float(digits), text[match.end() :].lstrip()
+        suffix = text[match.end() :].lstrip()
+        # 1,250 млн = 1 250 000. В 1.250.000 точки разделяют группы разрядов.
+        explicit_decimal = re.match(MILLION, suffix) or ("," in match[0] and re.match(THOUSAND, suffix))
+        if not (explicit_decimal and re.fullmatch(r"\d{1,2}\.\d{3}", digits)):
+            digits = re.sub(r"\.(?=\d{3}(?:\.|$))", "", digits)
+        value = float(digits)
     else:
         value, suffix = 0, text
         for word in text.split():
@@ -174,34 +164,71 @@ def amount(text: str) -> float:
     return value
 
 
-def upper_price(c: Offer) -> tuple[float, str]:
-    """Модель оценивает диапазон по правой границе. Проверяем порядок перед выдачей."""
-    right = amount(c.text)
-    if not c.upper:
-        return right, c.text
-    left = list(PRICE.finditer(HIDDEN.sub(lambda m: " " * len(m[0]), c.left)))[-1][0]
-    value = amount(left)
-    # Общая единица в «12–10 тыс» и сокращение в «450.000–470».
-    if re.fullmatch(NUMBER, left):
-        digits = re.match(NUMBER, c.text)
-        if digits and amount(digits[0]) > 0:
-            multiplier = right / amount(digits[0])
-            if value < 2 * amount(digits[0]):
-                value *= multiplier
-    if re.fullmatch(NUMBER, c.text) and value > 0 and 0.5 * value <= right * 1000 <= 2 * value:
-        right *= 1000
-    return max((value, left), (right, c.text), key=lambda pair: pair[0])
+def range_value(text, other):
+    """В «20–10 тыс» обе границы в тысячах, в «900–1,2 млн» масштабы разные."""
+    value = amount(text)
+    if not re.fullmatch(NUMBER, text):
+        return value
+    ref = amount(other)
+    if ref < 1000:
+        return value
+    for multiplier in (1_000_000, 1_000):
+        if ref / 3 <= value * multiplier <= ref * 3:
+            return value * multiplier
+    return value
 
 
-def choose(items: list[Offer], scores, threshold: float) -> str:
+def candidates(chat: Chat) -> list[Offer]:
+    result = []
+    for i, msg in enumerate(chat.messages):
+        if msg.seller:
+            continue
+        # Разделитель сохраняет смещения и не даёт склеить цены через <NAME>.
+        masked = HIDDEN.sub(lambda m: "\ufffc" * len(m[0]), msg.text)
+        matches = list(PRICE.finditer(masked))
+        pos = 0
+        while pos < len(matches):
+            first = matches[pos]
+            pos += 1
+            left = first.start()
+            last = first
+            if pos < len(matches):
+                second = matches[pos]
+                gap = msg.text[first.end() : second.start()]
+                # Тире может отделять новую статью расходов от предложения.
+                separate_fee = (
+                    bool(FEE_AFTER.search(msg.text[second.end() :]))
+                    and bool(OFFER.search(msg.text[:left]))
+                    and amount(first[0]) > amount(second[0]) * 3
+                )
+                if RANGE.fullmatch(gap) and not separate_fee:
+                    last = second
+                    pos += 1
+            if last is first:
+                result.append(Offer(chat, i, left, first.end(), amount(first[0])))
+            else:
+                a = range_value(first[0], last[0])
+                b = range_value(last[0], first[0])
+                high = first if a > b else last
+                result.append(Offer(chat, i, *high.span(), max(a, b), (left, last.end())))
+    return result
+
+
+def choose(items: list[Offer], scores, threshold: float, *, infer_scale=True) -> str:
     best = (0.0, -1.0, "NONE")
     for candidate, score in zip(items, scores, strict=True):
         if score < threshold:
             continue
-        value, text = upper_price(candidate)
+        value, text = candidate.value, candidate.text
         # После «3,4 млн» покупатель может повысить цену до «3,5».
         # Для близких предложений без суффикса проверяем пропущенную разрядность.
-        if best[0] >= 1000 and re.fullmatch(r"\d+(?:[,.]\d+)?", text):
+        if (
+            infer_scale
+            and best[0] >= 1000
+            and not candidate.upper
+            and re.fullmatch(r"\d+(?:[,.]\d+)?", text)
+            and not re.search(r"\b(?:за|на)\s+[а-яё]+\s*$", candidate.left, re.IGNORECASE)
+        ):
             for scale in (1000, 1_000_000):
                 if best[0] < value * scale <= best[0] * 1.25:
                     value *= scale
@@ -225,12 +252,13 @@ EXTRA = re.compile(r"(?:доплат|скидк|доставк|залог|ком
 FEE_BEFORE = re.compile(
     r"\b(?:доставк[ауи]|доплат(?:[ауы]|ой|ить|им|ишь)|доплачу|скидк[ауи]|"
     r"скин(?:ете|уть)\s+на|сбросите\s+на|не готов(?:а)?\s+(?:купить\s+)?за)"
-    r"[\s:—–-]*(?:(?:на|в размере|составит|стоит|будет)\s+)?$"
+    r"[\s:—–-]*(?:(?:на|от|в размере|составит|стоит|будет|ещё|еще)\s+)?$"
     r"|\bдоставк[ау]\s+за\s*$",
     re.IGNORECASE,
 )
 FEE_AFTER = re.compile(
-    r"^\s*(?:за доставку|на доставку|скидк[ауи]|доплат[ауые]|не готов[аы]? (?:купить|брать|забрать))\b",
+    r"^\s*\.?\s*(?:за доставку|на доставку|скидк[ауи]|доплат[ауые]|не (?:возьму|куплю|заберу)|"
+    r"не готов[аы]? (?:купить|брать|забрать))\b",
     re.IGNORECASE,
 )
 
