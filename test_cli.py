@@ -52,6 +52,7 @@ class CliSmokeTest(unittest.TestCase):
         output = self.path / "blend.csv"
         with (
             patch("run.select", side_effect=fake) as models,
+            patch("builtins.print"),
             patch.object(sys, "argv", ["run.py", "predict", str(self.archive), "--output", str(output)]),
         ):
             run.main()
@@ -92,9 +93,9 @@ class CliSmokeTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_cli(self, command, *args, output=None):
+    def run_cli(self, command, *args, output=None, encoding="cp1251"):
         environment = os.environ.copy()
-        environment["PYTHONIOENCODING"] = "cp1251"
+        environment["PYTHONIOENCODING"] = encoding
         cmd = [sys.executable, str(ROOT / "run.py"), command, str(self.archive), *args]
         if output is not None:
             cmd += ["--output", str(output)]
@@ -104,12 +105,14 @@ class CliSmokeTest(unittest.TestCase):
 
     def test_evaluate_and_predict_are_redirect_safe_and_preserve_contract(self):
         evaluated = self.run_cli("evaluate", "--model", "boost")
-        self.assertEqual(evaluated.returncode, 0, evaluated.stdout.decode("cp1251", errors="replace"))
+        self.assertEqual(evaluated.returncode, 0, evaluated.stdout.decode("utf-8", errors="replace"))
+        self.assertIn("Обучение", evaluated.stdout.decode("utf-8"))
         self.assertIn(b"macro-F1", evaluated.stdout)
 
-        output = self.path / "answer.csv"
-        predicted = self.run_cli("predict", "--model", "boost", output=output)
-        self.assertEqual(predicted.returncode, 0, predicted.stdout.decode("cp1251", errors="replace"))
+        output = self.path / "ответ.csv"
+        predicted = self.run_cli("predict", "--model", "boost", output=output, encoding="cp1252")
+        self.assertEqual(predicted.returncode, 0, predicted.stdout.decode("utf-8", errors="replace"))
+        self.assertIn("ответ.csv", predicted.stdout.decode("utf-8"))
         with output.open(encoding="utf-8", newline="") as stream:
             rows = list(csv.DictReader(stream))
         self.assertEqual([row["chat_id"] for row in rows], ["007", "008", "009", "010"])

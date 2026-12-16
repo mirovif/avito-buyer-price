@@ -2,6 +2,7 @@
 
 import argparse
 import re
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean
@@ -106,6 +107,17 @@ def coverage(chats, groups):
         print(f"{vertical:10} | точный фрагмент {hits}/{len(positives)} | после фильтра {kept}")
 
 
+def repeated_targets(chats, groups):
+    """Сколько разметок допускает несколько координат для одного текста цены."""
+    repeated = ambiguous = 0
+    for chat, group in zip(chats, groups, strict=True):
+        hits = [c for c in group if c.text == chat.target]
+        if len(hits) > 1:
+            repeated += 1
+            ambiguous += any(excluded(c) for c in hits)
+    return repeated, ambiguous
+
+
 def filter_losses(chats, groups):
     """Чаты, где фильтр уничтожил бы все вхождения верного ответа."""
     broad = re.compile(r"скидк|доставк|доплат", re.IGNORECASE)
@@ -199,6 +211,13 @@ def compare(path, method):
     x = flatten(train_groups)
     dev_groups = list(map(candidates, dev))
     val_groups = list(map(candidates, val))
+    for label, chats, groups in [
+        ("fit", train, train_groups),
+        ("dev", dev, dev_groups),
+        ("val", val, val_groups),
+    ]:
+        repeated, ambiguous = repeated_targets(chats, groups)
+        print(f"{label} | повтор цели {repeated} | хотя бы один отсекается {ambiguous}")
     filter_losses(train + dev, train_groups + dev_groups)
     coverage(val, val_groups)
     y = flatten(dev_groups + val_groups)
@@ -260,8 +279,7 @@ def submit(path, method, output):
     y = flatten(groups)
     if not y:
         write_answer(output, test, ["NONE"] * len(test))
-        print(f"{output} | {len(test)} строк | 0 цен")
-        return
+        return f"{output} | {len(test)} строк | 0 цен"
     train = clean_train(read_chats(path, "train") + read_chats(path, "val"), test)
     x = flatten(map(candidates, train))
     scores = select("boost")(x, y)
@@ -269,7 +287,7 @@ def submit(path, method, output):
         scores = blend(scores, select("bert")(x, y))
     answers = predict(groups, scores, *decoder(method))
     write_answer(output, test, answers)
-    print(
+    return (
         f"{output} | {len(train)} обучающих чатов | {len(answers)} строк | "
         f"{len(answers) - answers.count('NONE')} цен"
     )
@@ -287,8 +305,11 @@ def main():
     else:
         if args.model not in DECODERS:
             parser.error("Для predict доступны boost и blend")
-        submit(args.data, args.model, args.output)
+        print(submit(args.data, args.model, args.output))
 
 
 if __name__ == "__main__":
+    # При перенаправлении в файл или CI Windows может выбрать cp1252.
+    if not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

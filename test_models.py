@@ -7,6 +7,16 @@ from test_solution import dialogue
 
 
 class ContextTest(unittest.TestCase):
+    def test_repeated_target_is_not_unique_supervision(self):
+        from run import repeated_targets
+
+        rows = [
+            dialogue("За 500, доставка 500", target="500"),
+            dialogue("За 50", "Нет", "Тогда 75", target="75"),
+            dialogue("За 300", "Нет", "300", target="300"),
+        ]
+        self.assertEqual(repeated_targets(rows, list(map(candidates, rows))), (2, 1))
+
     def test_overlap_audit_keeps_roles_and_turns(self):
         from run import overlap
 
