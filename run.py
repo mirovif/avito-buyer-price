@@ -10,7 +10,7 @@ from time import perf_counter
 import numpy as np
 
 from models import CATEGORIES, predict, select, split_train
-from prices import EXTRA, candidates, excluded
+from prices import EXTRA, HIDDEN, candidates, excluded
 from solution import clean_train, evaluate, read_chats, write_answer
 
 METHODS = ("rules", "linear", "boost", "bert")
@@ -68,6 +68,28 @@ def paired_interval(chats, current, baseline, repeats=2000):
         b = sampled_f1(gold, np.array(baseline)[rows], sample)
         deltas.append(a - b)
     return np.quantile(np.mean(deltas, axis=0), [0.025, 0.975])
+
+
+def overlap(training, validation):
+    """Поиск похожих текстов после очистки. Идентификаторы и роли не подменяем."""
+
+    def key(chat, mask):
+        turns = []
+        for msg in chat.messages:
+            text = msg.text.casefold()
+            if mask:
+                text = re.sub(r"\d+", "#", HIDDEN.sub("", text))
+            turns.append((msg.seller, " ".join(text.split())))
+        return tuple(turns)
+
+    exact = {r.messages for r in training}
+    normalized = {key(r, False) for r in training}
+    templates = {key(r, True) for r in training}
+    return (
+        sum(r.messages in exact for r in validation),
+        sum(key(r, False) in normalized for r in validation),
+        [i for i, r in enumerate(validation) if key(r, True) in templates],
+    )
 
 
 def coverage(chats, groups):
@@ -169,6 +191,10 @@ def compare(path, method):
     val = read_chats(path, "val")
     train, dev = split_train(clean_train(read_chats(path, "train"), val))
     print(f"Обучение {len(train)}, подбор порога {len(dev)}, оценка {len(val)}")
+    exact, normalized, similar = overlap(train + dev, val)
+    print(
+        f"Совпадения val с train | точные {exact} | без регистра {normalized} | шаблоны {len(similar)}"
+    )
     train_groups = list(map(candidates, train))
     x = flatten(train_groups)
     dev_groups = list(map(candidates, dev))
@@ -176,6 +202,9 @@ def compare(path, method):
     filter_losses(train + dev, train_groups + dev_groups)
     coverage(val, val_groups)
     y = flatten(dev_groups + val_groups)
+    print(
+        f"Кандидаты | обучение {len(x)} | dev {len(flatten(dev_groups))} | val {len(flatten(val_groups))}"
+    )
     results, probabilities, times = {}, {}, {}
     methods = {"all": METHODS, "blend": ("boost", "bert")}.get(method, (method,))
     for name in methods:
@@ -192,6 +221,7 @@ def compare(path, method):
         answers = report(
             "blend", dev, dev_groups, val, val_groups, scores, times["boost"] + times["bert"]
         )
+        results["blend"] = answers
         low, high = paired_interval(val, answers, results["boost"])
         print(f"Разница с boost, 95% интервал [{low:+.4f}, {high:+.4f}]")
     if method == "all":
@@ -210,6 +240,11 @@ def compare(path, method):
             blend(averaged, probabilities["bert"]),
             elapsed + times["bert"],
         )
+    if similar and len(similar) < len(val):
+        keep = sorted(set(range(len(val))) - set(similar))
+        for name, answers in results.items():
+            stats = evaluate([val[i] for i in keep], [answers[i] for i in keep])
+            print(f"{name} | без совпадающих шаблонов {len(keep)} | macro-F1 {macro(stats):.5f}")
 
 
 def submit(path, method, output):

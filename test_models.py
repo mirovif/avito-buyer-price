@@ -7,6 +7,18 @@ from test_solution import dialogue
 
 
 class ContextTest(unittest.TestCase):
+    def test_overlap_audit_keeps_roles_and_turns(self):
+        from run import overlap
+
+        train = [dialogue("За 100?", "Нет")]
+        val = [
+            dialogue("ЗА  100?", "нет"),
+            dialogue("За 300?", "Нет"),
+            dialogue("Нет", "За 100?"),
+            dialogue("За 100?", "Нет"),
+        ]
+        self.assertEqual(overlap(train, val), (1, 2, [0, 1, 3]))
+
     def test_seed_average(self):
         import numpy as np
 
@@ -63,6 +75,11 @@ class ContextTest(unittest.TestCase):
             ("За 15к не возьму. Готов за 13к", "13к"),
             ("За 12 тыс — 500 за доставку", "12 тыс"),
             ("За 12 тыс — 500 скидка", "12 тыс"),
+            ("За 12 тыс — 5 000 за доставку", "12 тыс"),
+            ("Дам 1200 — 500 за доставку", "1200"),
+            ("Предлагаю 1200, но 1500 не потяну", "1200"),
+            ("Бюджет 50–10 тыс", "50"),
+            ("Бюджет 5–10 тыс", "10 тыс"),
             ("За 12 тыс — 500 доплата", "12 тыс"),
             ("За 1,250 тыс или за 2 тыс", "2 тыс"),
             ("Сделаете скидку до 1200?", "1200"),

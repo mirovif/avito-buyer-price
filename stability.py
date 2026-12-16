@@ -1,4 +1,4 @@
-"""Сравнение двух моделей на трёх непересекающихся частях очищенного train."""
+"""Сравнение моделей на трёх непересекающихся частях очищенного train."""
 
 import argparse
 from hashlib import blake2b
@@ -6,7 +6,7 @@ from pathlib import Path
 
 from models import CATEGORIES, predict, select
 from prices import candidates
-from run import calibrate, flatten, macro, paired_interval
+from run import blend, calibrate, flatten, macro, paired_interval
 from solution import clean_train, evaluate, read_chats
 
 
@@ -42,7 +42,16 @@ def report(label, chats, answers):
     print(f"{label} | macro-F1={macro(stats):.5f} | {detail}", flush=True)
 
 
-def compare(path):
+def fold_scores(train, items, with_bert):
+    scores = {name: select(name)(train, items) for name in ("linear", "boost")}
+    scores["light"] = blend(scores["boost"], scores["linear"])
+    if with_bert:
+        scores["bert"] = select("bert")(train, items)
+        scores["blend"] = blend(scores["boost"], scores["bert"])
+    return scores
+
+
+def compare(path, with_bert=False):
     merged = []
     results = {"linear": [], "boost": []}
     parts = folds(read_chats(path, "train"), read_chats(path, "val"))
@@ -54,20 +63,26 @@ def compare(path):
         items = flatten(dev_groups + test_groups)
         n = sum(map(len, dev_groups))
         merged.extend(test)
-        for name, pooled in results.items():
-            scores = select(name)(train, items)
+        for name, scores in fold_scores(train, items, with_bert).items():
             cutoff, _ = calibrate(dev, dev_groups, scores[:n], ("amount",))
             answers = predict(test_groups, scores[n:], cutoff, "amount")
             report(f"{name} cutoff={cutoff:.2f}", test, answers)
-            pooled.extend(answers)
+            results.setdefault(name, []).extend(answers)
 
     for name, answers in results.items():
         report(f"Pooled OOF {name}", merged, answers)
     low, high = paired_interval(merged, results["boost"], results["linear"])
     print(f"Pooled OOF boost - linear | 95% CI [{low:+.5f}, {high:+.5f}]")
+    low, high = paired_interval(merged, results["light"], results["boost"])
+    print(f"Pooled OOF light - boost | 95% CI [{low:+.5f}, {high:+.5f}]")
+    if with_bert:
+        low, high = paired_interval(merged, results["blend"], results["boost"])
+        print(f"Pooled OOF blend - boost | 95% CI [{low:+.5f}, {high:+.5f}]")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
-    compare(parser.parse_args().data)
+    parser.add_argument("--with-bert", action="store_true", help="Добавить RuBERT и ансамбль")
+    args = parser.parse_args()
+    compare(args.data, args.with_bert)

@@ -6,6 +6,28 @@ from test_solution import dialogue
 
 
 class StabilityTest(unittest.TestCase):
+    def test_blend_uses_scores_from_same_fold(self):
+        from unittest.mock import patch
+
+        import numpy as np
+
+        from stability import fold_scores
+
+        calls = []
+
+        def fake(name):
+            def score(train, items):
+                calls.append(name)
+                return np.full(len(items), {"linear": 0.1, "boost": 0.25, "bert": 0.75}[name])
+
+            return score
+
+        with patch("stability.select", side_effect=fake):
+            scores = fold_scores([], [1, 2], with_bert=True)
+        self.assertCountEqual(calls, ["linear", "boost", "bert"])
+        np.testing.assert_allclose(scores["blend"], [0.5, 0.5])
+        np.testing.assert_allclose(scores["light"], [0.175, 0.175])
+
     def test_clean_and_split(self):
         rows = [replace(dialogue(f"За {i}"), chat_id=str(i)) for i in range(300)]
         duplicate = replace(rows[1], chat_id="duplicate")

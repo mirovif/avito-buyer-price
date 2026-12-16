@@ -170,6 +170,8 @@ def range_value(text, other):
     if not re.fullmatch(NUMBER, text):
         return value
     ref = amount(other)
+    if value < 100 and re.fullmatch(r"\d{1,2}(?:[.,]\d+)?\s*" + THOUSAND, other, re.IGNORECASE):
+        return value * 1000
     if ref < 1000:
         return value
     for multiplier in (1_000_000, 1_000):
@@ -199,7 +201,7 @@ def candidates(chat: Chat) -> list[Offer]:
                 separate_fee = (
                     bool(FEE_AFTER.search(msg.text[second.end() :]))
                     and bool(OFFER.search(msg.text[:left]))
-                    and amount(first[0]) > amount(second[0]) * 3
+                    and amount(first[0]) > amount(second[0])
                 )
                 if RANGE.fullmatch(gap) and not separate_fee:
                     last = second
@@ -257,7 +259,7 @@ FEE_BEFORE = re.compile(
     re.IGNORECASE,
 )
 FEE_AFTER = re.compile(
-    r"^\s*\.?\s*(?:за доставку|на доставку|скидк[ауи]|доплат[ауые]|не (?:возьму|куплю|заберу)|"
+    r"^\s*\.?\s*(?:за доставку|на доставку|скидк[ауи]|доплат[ауые]|не (?:возьму|куплю|заберу|потяну)|"
     r"не готов[аы]? (?:купить|брать|забрать))\b",
     re.IGNORECASE,
 )
