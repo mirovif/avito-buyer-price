@@ -126,6 +126,7 @@ PRICE = re.compile(
     re.IGNORECASE,
 )
 RANGE = re.compile(r"\s*(?:[-–—]+|до)\s*", re.IGNORECASE)
+ACCEPT = re.compile(r"\bсоглас(?:ен|на|ны)\s+на\s*$", re.IGNORECASE)
 
 
 def amount(text: str) -> float:
@@ -197,11 +198,12 @@ def candidates(chat: Chat) -> list[Offer]:
             if pos < len(matches):
                 second = matches[pos]
                 gap = msg.text[first.end() : second.start()]
-                # Тире может отделять новую статью расходов от предложения.
+                # В «За 500 — 1200 за доставку» вторая сумма может быть больше.
+                # Компактное «500–700 за доставку» по-прежнему один диапазон.
                 separate_fee = (
                     bool(FEE_AFTER.search(msg.text[second.end() :]))
-                    and bool(OFFER.search(msg.text[:left]))
-                    and amount(first[0]) > amount(second[0])
+                    and (OFFER.search(msg.text[:left]) or ACCEPT.search(msg.text[:left]))
+                    and (amount(first[0]) > amount(second[0]) or re.fullmatch(r"\s+—\s+", gap))
                 )
                 if RANGE.fullmatch(gap) and not separate_fee:
                     last = second

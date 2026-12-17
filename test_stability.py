@@ -6,6 +6,14 @@ from test_solution import dialogue
 
 
 class StabilityTest(unittest.TestCase):
+    def test_fixed_thresholds_match_prediction(self):
+        from prices import candidates
+        from stability import fixed_predictions
+
+        groups = [candidates(dialogue("За 35")), candidates(dialogue("Дам 40"))]
+        self.assertEqual(fixed_predictions("blend", groups, [0.35, 0.40]), ["NONE", "40"])
+        self.assertEqual(fixed_predictions("boost", groups, [0.35, 0.40]), ["35", "40"])
+
     def test_blend_uses_scores_from_same_fold(self):
         from unittest.mock import patch
 
