@@ -16,7 +16,7 @@ from solution import clean_train, evaluate, read_chats, write_answer
 
 METHODS = ("rules", "linear", "boost", "bert")
 # Снимок настроек на dev. Для сравнения с predict отчёт проверяет совпадение.
-DECODERS = {"boost": (0.30, "amount"), "blend": (0.40, "amount")}
+DECODERS = {"boost": (0.30, "amount"), "blend": (0.40, "amount"), "refined": (0.40, "context")}
 
 
 def decoder(method):
@@ -199,6 +199,26 @@ def report(name, dev, dev_groups, val, val_groups, scores, elapsed):
     return answers
 
 
+def compare_refined(dev, dev_groups, val, val_groups, scores, baseline):
+    settings = decoder("refined")
+    offset = sum(map(len, dev_groups))
+    for label, chats, groups, values in [
+        ("dev", dev, dev_groups, scores[:offset]),
+        ("val", val, val_groups, scores[offset:]),
+    ]:
+        answers = predict(groups, values, *settings)
+        stats = evaluate(chats, answers)
+        print(f"refined | {label} | macro-F1 {macro(stats):.5f}")
+        for key in CATEGORIES:
+            s = stats[key]
+            print(f"{key:10} | {s.f1:.5f} | C {s.correct:3}  P {s.predicted:3}  T {s.total:3}")
+    fixed, broken = transitions(val, baseline, answers)
+    low, high = paired_interval(val, answers, baseline)
+    print(f"Относительно blend на val исправлено {fixed}, испорчено {broken}")
+    print(f"Разница с blend, 95% интервал [{low:+.5f}, {high:+.5f}]")
+    return answers
+
+
 def compare(path, method):
     val = read_chats(path, "val")
     train, dev = split_train(clean_train(read_chats(path, "train"), val))
@@ -225,7 +245,9 @@ def compare(path, method):
         f"Кандидаты | обучение {len(x)} | dev {len(flatten(dev_groups))} | val {len(flatten(val_groups))}"
     )
     results, probabilities, times = {}, {}, {}
-    methods = {"all": METHODS, "blend": ("boost", "bert")}.get(method, (method,))
+    methods = {"all": METHODS, "blend": ("boost", "bert"), "refined": ("boost", "bert")}.get(
+        method, (method,)
+    )
     for name in methods:
         start = perf_counter()
         scores = select(name)(x, y)
@@ -235,7 +257,7 @@ def compare(path, method):
         if "linear" in results and name not in ("rules", "linear"):
             low, high = paired_interval(val, results[name], results["linear"])
             print(f"Разница с linear, 95% интервал [{low:+.4f}, {high:+.4f}]")
-    if method in ("all", "blend"):
+    if method in ("all", "blend", "refined"):
         scores = blend(probabilities["boost"], probabilities["bert"])
         answers = report(
             "blend", dev, dev_groups, val, val_groups, scores, times["boost"] + times["bert"]
@@ -243,6 +265,8 @@ def compare(path, method):
         results["blend"] = answers
         low, high = paired_interval(val, answers, results["boost"])
         print(f"Разница с boost, 95% интервал [{low:+.4f}, {high:+.4f}]")
+        if method in ("all", "refined"):
+            results["refined"] = compare_refined(dev, dev_groups, val, val_groups, scores, answers)
     if method == "all":
         from tabular import score_boost
 
@@ -283,7 +307,7 @@ def submit(path, method, output):
     train = clean_train(read_chats(path, "train") + read_chats(path, "val"), test)
     x = flatten(map(candidates, train))
     scores = select("boost")(x, y)
-    if method == "blend":
+    if method in ("blend", "refined"):
         scores = blend(scores, select("bert")(x, y))
     answers = predict(groups, scores, *decoder(method))
     write_answer(output, test, answers)
@@ -297,14 +321,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["evaluate", "predict"])
     parser.add_argument("data", type=Path, help="ZIP-архив или каталог с CSV")
-    parser.add_argument("--model", default="blend", choices=(*METHODS, "all", "blend"))
+    parser.add_argument("--model", default="refined", choices=(*METHODS, "all", "blend", "refined"))
     parser.add_argument("--output", type=Path, default=Path("answer.csv"))
     args = parser.parse_args()
     if args.command == "evaluate":
         compare(args.data, args.model)
     else:
         if args.model not in DECODERS:
-            parser.error("Для predict доступны boost и blend")
+            parser.error("Для predict доступны boost, blend и refined")
         print(submit(args.data, args.model, args.output))
 
 

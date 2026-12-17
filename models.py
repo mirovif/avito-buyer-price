@@ -2,6 +2,7 @@
 
 from hashlib import blake2b
 
+from intent import select_price
 from prices import HIDDEN, choose, excluded, rule_score
 
 CATEGORIES = {
@@ -44,11 +45,14 @@ def predict(groups, scores, threshold, strategy, *, filter_fees=True, infer_scal
     offset = 0
     for group in groups:
         raw = scores[offset : offset + len(group)]
+        offset += len(group)
+        if strategy == "context":
+            answers.append(select_price(group, raw, threshold, infer_scale))
+            continue
         probs = [
             -1.0 if filter_fees and p >= threshold and excluded(c) else p
             for c, p in zip(group, raw, strict=True)
         ]
-        offset += len(group)
         if strategy == "amount":
             answer = choose(group, probs, threshold, infer_scale=infer_scale)
         elif strategy == "score":

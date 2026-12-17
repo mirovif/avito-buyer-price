@@ -126,6 +126,10 @@ PRICE = re.compile(
     re.IGNORECASE,
 )
 RANGE = re.compile(r"\s*(?:[-–—]+|до)\s*", re.IGNORECASE)
+MEASURE = re.compile(
+    r"^\s*(?:[:/]\d|%|час|дн|ден[ья]|метр|(?:к[вгм]|см|шт|мм)\b|штук|человек|месяц|минут|недел|числа\b)",
+    re.IGNORECASE,
+)
 ACCEPT = re.compile(r"\bсоглас(?:ен|на|ны)\s+на\s*$", re.IGNORECASE)
 
 
@@ -268,7 +272,28 @@ FEE_AFTER = re.compile(
 
 
 def excluded(c: Offer) -> bool:
+    if re.search(r"\bне соглас(?:ен|на|ны) на\s*$", c.left, re.IGNORECASE):
+        return True
+    if re.search(
+        r"\b(?:бюджет|расходы|цена) на (?:доставку|пересылку|комиссию)\s*(?:до|от)?\s*$",
+        c.left,
+        re.IGNORECASE,
+    ):
+        return True
+    if re.search(r"\b(?:выше|больше|дороже)\s*$", c.left, re.IGNORECASE) and re.match(
+        r"^\s*не (?:потяну|готов[аы]?|дам|осилю)\b", c.right, re.IGNORECASE
+    ):
+        return False
     return bool(FEE_BEFORE.search(c.left) or FEE_AFTER.search(c.right))
+
+
+def can_promote(c: Offer) -> bool:
+    return not (
+        excluded(c)
+        or MEASURE.search(c.right)
+        or re.search(r"\b(?:залог|комисси[яю])\W*$", c.left, re.IGNORECASE)
+        or (c.chat.vertical == "Services" and c.text.lower().endswith(("м", "мл")))
+    )
 
 
 def rule_score(c: Offer) -> float:

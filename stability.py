@@ -58,7 +58,7 @@ def fixed_predictions(name, groups, scores):
 def compare(path, with_bert=False):
     merged = []
     results = {"linear": [], "boost": []}
-    fixed = {"boost": [], "blend": []} if with_bert else {}
+    fixed = {"boost": [], "blend": [], "refined": []} if with_bert else {}
     parts = folds(read_chats(path, "train"), read_chats(path, "val"))
     for i, (fit, dev, test) in enumerate(parts, 1):
         print(f"Fold {i} | fit={len(fit)} dev={len(dev)} test={len(test)}", flush=True)
@@ -77,6 +77,10 @@ def compare(path, with_bert=False):
                 answers = fixed_predictions(name, test_groups, scores[n:])
                 report(f"Fixed {name} cutoff={decoder(name)[0]:.2f}", test, answers)
                 fixed[name].extend(answers)
+            if name == "blend":
+                answers = fixed_predictions("refined", test_groups, scores[n:])
+                report("Fixed refined cutoff=0.40", test, answers)
+                fixed["refined"].extend(answers)
 
     for name, answers in results.items():
         report(f"Pooled OOF {name}", merged, answers)
@@ -91,6 +95,8 @@ def compare(path, with_bert=False):
             report(f"Fixed OOF {name}", merged, answers)
         low, high = paired_interval(merged, fixed["blend"], fixed["boost"])
         print(f"Fixed OOF blend - boost | 95% CI [{low:+.5f}, {high:+.5f}]")
+        low, high = paired_interval(merged, fixed["refined"], fixed["blend"])
+        print(f"Fixed OOF refined - blend | 95% CI [{low:+.5f}, {high:+.5f}]")
 
 
 if __name__ == "__main__":

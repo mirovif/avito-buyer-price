@@ -60,6 +60,30 @@ class CliSmokeTest(unittest.TestCase):
         with output.open(encoding="utf-8", newline="") as stream:
             self.assertEqual(next(csv.DictReader(stream))["target_price"], "200")
 
+    def test_default_submission_recovers_a_budget_in_context(self):
+        import numpy as np
+
+        import run
+
+        write_csv(
+            self.path,
+            "test",
+            [
+                row("001", "Services", "За 6500 делал, а сейчас бюджет 4000 рублей"),
+                row("007", "Realty", "В 45 тысяч уложимся?"),
+            ],
+        )
+        output = self.path / "offers.csv"
+        with (
+            patch("run.select", return_value=lambda train, test: np.array([0.02, 0.1, 0.23])),
+            patch.object(sys, "argv", ["run.py", "predict", str(self.path), "--output", str(output)]),
+            patch("builtins.print"),
+        ):
+            run.main()
+        self.assertEqual(
+            output.read_text(encoding="utf-8"), "chat_id,target_price\n001,4000 рублей\n007,45 тысяч\n"
+        )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name)
