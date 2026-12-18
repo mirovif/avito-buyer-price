@@ -1,0 +1,9 @@
+{
+  "check": "Actual CUDA inference with the original trained checkpoint after source reorganization",
+  "rows": 3349,
+  "candidate_probabilities": 3850,
+  "probabilities_match_original_exactly": true,
+  "output_sha256": "3e0364ca8697ab4a865f3fb1a7dc84713a4973917e4c9fee09225c30ff1b3f7c",
+  "local_tests_passed": 69,
+  "note": "This verifies model relocation, inference and export; it is not a new training run or a new Stepik submission."
+}
