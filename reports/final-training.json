@@ -1,0 +1,16 @@
+{
+  "train_chats": 23481,
+  "test_chats": 3349,
+  "epochs": 3,
+  "mixture": {
+    "baseline": 0.5,
+    "context": 0.5
+  },
+  "threshold": 0.4,
+  "price_count": 1213,
+  "changed_from_retrained_baseline": 101,
+  "output": "answer_context_candidate.csv",
+  "output_sha256": "3e0364ca8697ab4a865f3fb1a7dc84713a4973917e4c9fee09225c30ff1b3f7c",
+  "model_sha256": "098483fff12d99b23d7ab1e06a8f2a61c8d6441a260d7bdb0f70b133fb7c4cb8",
+  "note": "No hidden-test score is available; val/outer metrics belong to held-out experiments."
+}

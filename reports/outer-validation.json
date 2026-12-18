@@ -1,0 +1,97 @@
+{
+  "name": "ruroberta-context",
+  "folds": [
+    {
+      "fold": 1,
+      "selection": {
+        "dev_macro": 0.8868748514641033,
+        "weight": 0.35,
+        "threshold": 0.5
+      },
+      "epoch": 2,
+      "baseline": {
+        "macro": 0.8576644529837508,
+        "Goods": 0.9043478260869565,
+        "Transport": 0.93419740777667,
+        "Realty": 0.8703494926719278,
+        "Services": 0.721763085399449
+      },
+      "blend": {
+        "macro": 0.8787979046958398,
+        "Goods": 0.9211155378486056,
+        "Transport": 0.9526209677419355,
+        "Realty": 0.8982857142857142,
+        "Services": 0.7431693989071039
+      }
+    },
+    {
+      "fold": 2,
+      "selection": {
+        "dev_macro": 0.9021399616670348,
+        "weight": 0.5,
+        "threshold": 0.4
+      },
+      "epoch": 3,
+      "baseline": {
+        "macro": 0.8763664594073068,
+        "Goods": 0.91324200913242,
+        "Transport": 0.9281875915974597,
+        "Realty": 0.8774038461538461,
+        "Services": 0.7866323907455013
+      },
+      "blend": {
+        "macro": 0.8958475067042307,
+        "Goods": 0.9312977099236641,
+        "Transport": 0.9417571569595261,
+        "Realty": 0.8983050847457628,
+        "Services": 0.8120300751879699
+      }
+    },
+    {
+      "fold": 3,
+      "selection": {
+        "dev_macro": 0.8889652263516007,
+        "weight": 0.35,
+        "threshold": 0.5
+      },
+      "epoch": 3,
+      "baseline": {
+        "macro": 0.8510168425527003,
+        "Goods": 0.9224806201550387,
+        "Transport": 0.912751677852349,
+        "Realty": 0.8719512195121951,
+        "Services": 0.6968838526912181
+      },
+      "blend": {
+        "macro": 0.8706113698560688,
+        "Goods": 0.9380392156862745,
+        "Transport": 0.9304756926293779,
+        "Realty": 0.8905263157894737,
+        "Services": 0.723404255319149
+      }
+    }
+  ],
+  "baseline": {
+    "macro": 0.8620946355889136,
+    "Goods": 0.913414318945464,
+    "Transport": 0.9252086811352254,
+    "Realty": 0.8731039585645579,
+    "Services": 0.7366515837104073
+  },
+  "model": {
+    "macro": 0.8824529970161898,
+    "Goods": 0.9302083333333333,
+    "Transport": 0.9417524902920817,
+    "Realty": 0.8955111278762731,
+    "Services": 0.7623400365630713
+  },
+  "fixed_broken": [
+    403,
+    198
+  ],
+  "delta_ci95": [
+    0.013399976892159004,
+    0.027347683854471474
+  ],
+  "caveat": "Architecture selected after earlier retrospective analyses; not a new untouched test."
+}

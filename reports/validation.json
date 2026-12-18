@@ -1,0 +1,53 @@
+{
+  "config": {
+    "name": "ruroberta-context",
+    "model": "ai-forever/ruRoberta-large",
+    "revision": "5192d064ca6ac67c14c40e017ce41612e010f05f",
+    "pooling": "last4",
+    "length": 256,
+    "batch": 8,
+    "epochs": 3,
+    "lr": 2e-05,
+    "seed": 42,
+    "fold": 0,
+    "device": "cuda",
+    "balanced": false,
+    "code_sha256": "307efc47f38d8a9ebb06ea85693361966cf9288d30d883fd811913e5a7ee1678"
+  },
+  "selected_epoch": 3,
+  "selection": {
+    "dev_macro": 0.8812769806196181,
+    "weight": 0.5,
+    "threshold": 0.4
+  },
+  "baseline": {
+    "macro": 0.8820220288804392,
+    "Goods": 0.9413629160063391,
+    "Transport": 0.9362549800796812,
+    "Realty": 0.877742946708464,
+    "Services": 0.7727272727272727
+  },
+  "blend": {
+    "macro": 0.8991869957700807,
+    "Goods": 0.9541864139020537,
+    "Transport": 0.9511705685618729,
+    "Realty": 0.9171974522292994,
+    "Services": 0.7741935483870968
+  },
+  "standalone": {
+    "macro": 0.886736329967371,
+    "Goods": 0.9396825396825397,
+    "Transport": 0.9438810006761326,
+    "Realty": 0.9161290322580645,
+    "Services": 0.7472527472527473
+  },
+  "standalone_dev": 0.8766548730408928,
+  "fixed_broken": [
+    54,
+    23
+  ],
+  "delta_ci95": [
+    -0.007687882236086586,
+    0.043283534596804174
+  ]
+}

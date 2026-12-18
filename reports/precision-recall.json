@@ -1,0 +1,154 @@
+{
+  "val": {
+    "baseline": {
+      "macro_f1": 0.8820220288804392,
+      "categories": {
+        "Goods": {
+          "correct": 297,
+          "predicted": 316,
+          "total": 315,
+          "precision": 0.939873417721519,
+          "recall": 0.9428571428571428,
+          "f1": 0.9413629160063391
+        },
+        "Transport": {
+          "correct": 705,
+          "predicted": 761,
+          "total": 745,
+          "precision": 0.926412614980289,
+          "recall": 0.9463087248322147,
+          "f1": 0.9362549800796812
+        },
+        "Realty": {
+          "correct": 140,
+          "predicted": 162,
+          "total": 157,
+          "precision": 0.8641975308641975,
+          "recall": 0.89171974522293,
+          "f1": 0.877742946708464
+        },
+        "Services": {
+          "correct": 34,
+          "predicted": 41,
+          "total": 47,
+          "precision": 0.8292682926829268,
+          "recall": 0.723404255319149,
+          "f1": 0.7727272727272727
+        }
+      }
+    },
+    "model": {
+      "macro_f1": 0.8991869957700807,
+      "categories": {
+        "Goods": {
+          "correct": 302,
+          "predicted": 318,
+          "total": 315,
+          "precision": 0.949685534591195,
+          "recall": 0.9587301587301588,
+          "f1": 0.9541864139020537
+        },
+        "Transport": {
+          "correct": 711,
+          "predicted": 750,
+          "total": 745,
+          "precision": 0.948,
+          "recall": 0.9543624161073826,
+          "f1": 0.9511705685618729
+        },
+        "Realty": {
+          "correct": 144,
+          "predicted": 157,
+          "total": 157,
+          "precision": 0.9171974522292994,
+          "recall": 0.9171974522292994,
+          "f1": 0.9171974522292994
+        },
+        "Services": {
+          "correct": 36,
+          "predicted": 46,
+          "total": 47,
+          "precision": 0.782608695652174,
+          "recall": 0.7659574468085106,
+          "f1": 0.7741935483870968
+        }
+      }
+    }
+  },
+  "oof": {
+    "baseline": {
+      "macro_f1": 0.8620946355889136,
+      "categories": {
+        "Goods": {
+          "correct": 1767,
+          "predicted": 1948,
+          "total": 1921,
+          "precision": 0.9070841889117043,
+          "recall": 0.9198334200937012,
+          "f1": 0.913414318945464
+        },
+        "Transport": {
+          "correct": 2771,
+          "predicted": 3035,
+          "total": 2955,
+          "precision": 0.9130148270181219,
+          "recall": 0.9377326565143824,
+          "f1": 0.9252086811352254
+        },
+        "Realty": {
+          "correct": 1180,
+          "predicted": 1364,
+          "total": 1339,
+          "precision": 0.8651026392961877,
+          "recall": 0.8812546676624347,
+          "f1": 0.8731039585645579
+        },
+        "Services": {
+          "correct": 407,
+          "predicted": 546,
+          "total": 559,
+          "precision": 0.7454212454212454,
+          "recall": 0.7280858676207513,
+          "f1": 0.7366515837104073
+        }
+      }
+    },
+    "model": {
+      "macro_f1": 0.8824529970161898,
+      "categories": {
+        "Goods": {
+          "correct": 1786,
+          "predicted": 1919,
+          "total": 1921,
+          "precision": 0.9306930693069307,
+          "recall": 0.9297241020301926,
+          "f1": 0.9302083333333333
+        },
+        "Transport": {
+          "correct": 2789,
+          "predicted": 2968,
+          "total": 2955,
+          "precision": 0.9396900269541779,
+          "recall": 0.943824027072758,
+          "f1": 0.9417524902920817
+        },
+        "Realty": {
+          "correct": 1187,
+          "predicted": 1312,
+          "total": 1339,
+          "precision": 0.9047256097560976,
+          "recall": 0.8864824495892457,
+          "f1": 0.8955111278762731
+        },
+        "Services": {
+          "correct": 417,
+          "predicted": 535,
+          "total": 559,
+          "precision": 0.7794392523364486,
+          "recall": 0.7459749552772809,
+          "f1": 0.7623400365630713
+        }
+      }
+    }
+  }
+}

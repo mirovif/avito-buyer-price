@@ -1,0 +1,13 @@
+{
+  "macro_f1": 0.90705,
+  "categories": {
+    "Goods": 0.944,
+    "Realty": 0.909,
+    "Services": 0.84,
+    "Transport": 0.936
+  },
+  "category_values_rounded": true,
+  "submission_url": "https://stepik.org/api/submissions/1863491627/file",
+  "source": "Stepik result reported by the participant",
+  "submitted_csv_sha256": "3e0364ca8697ab4a865f3fb1a7dc84713a4973917e4c9fee09225c30ff1b3f7c"
+}

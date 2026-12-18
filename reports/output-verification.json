@@ -1,0 +1,8 @@
+{
+  "rows": 3349,
+  "unique_ids": 3349,
+  "exact_buyer_substrings_checked": 1213,
+  "changed_from_baseline": 101,
+  "output_sha256": "3e0364ca8697ab4a865f3fb1a7dc84713a4973917e4c9fee09225c30ff1b3f7c",
+  "validation": "passed"
+}

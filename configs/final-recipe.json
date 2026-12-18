@@ -1,0 +1,17 @@
+{
+  "config": {
+    "model": "ai-forever/ruRoberta-large",
+    "revision": "5192d064ca6ac67c14c40e017ce41612e010f05f",
+    "pooling": "last4",
+    "length": 256,
+    "batch": 8,
+    "lr": 2e-05,
+    "seed": 42
+  },
+  "selected_epoch": 3,
+  "selection": {
+    "dev_macro": 0.8812769806196181,
+    "weight": 0.5,
+    "threshold": 0.4
+  }
+}
