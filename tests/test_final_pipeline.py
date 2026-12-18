@@ -35,7 +35,7 @@ def task_zip(folder):
 class FinalPipelineTest(unittest.TestCase):
     def test_selected_training_cached_export_and_recipe_guard(self):
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
-            root = Path.cwd()
+            root = Path.cwd().resolve()
             data = task_zip(root)
             model_path = root / "tiny-model"
             model_path.mkdir()
@@ -75,7 +75,9 @@ class FinalPipelineTest(unittest.TestCase):
 
     def test_single_command_preserves_external_paths_and_validates_export(self):
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary), patch.dict(os.environ):
-            root = Path.cwd()
+            # Windows runners may expose TEMP through its 8.3 alias.
+            # Compare canonical paths, as the CLI does before changing cwd.
+            root = Path.cwd().resolve()
             task_zip(root)
             calls = []
 
@@ -92,7 +94,7 @@ class FinalPipelineTest(unittest.TestCase):
                 predict.run(SimpleNamespace(data=Path("task.zip"), output=Path("result.csv"),
                                             device="cpu", offline=True))
             self.assertEqual(calls, ["baseline", "context"])
-            self.assertEqual(Path.cwd(), root)
+            self.assertEqual(Path.cwd().resolve(), root)
             self.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
             self.assertEqual((root / "result.csv").read_text(encoding="utf-8"),
                              "chat_id,target_price\n007,150\n")
